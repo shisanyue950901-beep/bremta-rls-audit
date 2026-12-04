@@ -1,0 +1,3 @@
+schemaname,tablename,policyname,roles,cmd,qual,with_check
+public,orders,orders_owner,{authenticated},SELECT,(auth.uid() = user_id),
+public,profiles,profiles_owner,{authenticated},SELECT,(auth.uid() = user_id),

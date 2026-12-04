@@ -5,7 +5,9 @@
  * A fragment is what one input file produces. The CLI merges fragments
  * in input order (later files win where migration semantics say so).
  *
- * Table:   { full, schema, name, rls: true|false|null, source, line }
+ * Table:   { full, schema, name, rls: true|false|null, source, line,
+ *            live?: true when the state came from a pg_class export —
+ *            live state wins over migration SQL at merge time }
  * Policy:  { name, table, cmd, roles: [..]|null, using, check,
  *            source, line, raw }
  *          roles === null means "no TO clause" (Postgres: PUBLIC).
@@ -32,8 +34,16 @@ function policyKey(p) { return p.table + '|' + p.name; }
 function mergeInto(model, frag) {
   for (const [full, t] of frag.tables) {
     const cur = model.tables.get(full);
-    if (!cur) model.tables.set(full, { ...t });
-    else if (t.rls !== null && t.rlsTouched) { cur.rls = t.rls; cur.source = t.source; cur.line = t.line; }
+    if (!cur) { model.tables.set(full, { ...t }); continue; }
+    if (t.live) {
+      // pg_class state is the live truth: it always applies, and once
+      // a table is live-stamped, migration fragments no longer move it.
+      if (t.rls !== null) { cur.rls = t.rls; cur.source = t.source; cur.line = t.line; }
+      cur.live = true;
+      if (t.forceRls != null) cur.forceRls = t.forceRls;
+    } else if (!cur.live && t.rls !== null && t.rlsTouched) {
+      cur.rls = t.rls; cur.source = t.source; cur.line = t.line;
+    }
   }
   for (const p of frag.policies) {
     const i = model.policies.findIndex((q) => policyKey(q) === policyKey(p));

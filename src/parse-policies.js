@@ -91,4 +91,4 @@ function parsePolicies(text, source, format) {
   return frag;
 }
 
-module.exports = { parsePolicies };
+module.exports = { parsePolicies, parseCsv };

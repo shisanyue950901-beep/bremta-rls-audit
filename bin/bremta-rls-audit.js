@@ -7,8 +7,10 @@
  *   bremta-rls-audit <input> [more inputs...] [--out <dir>]
  *
  * Inputs: a .sql migration file, a directory of migrations (walked
- * recursively, .sql/.csv/.json in sorted order), or a pg_policies
- * export (.csv / .json). Outputs report.md, fix.sql and retest.md.
+ * recursively, .sql/.csv/.json in sorted order), a pg_policies
+ * export (.csv / .json), or a pg_class state export (.csv / .json,
+ * detected by its relname/relrowsecurity columns). Outputs
+ * report.md, fix.sql and retest.md.
  * Exit code: 1 when any RED finding is present, otherwise 0.
  * Nothing is uploaded anywhere; all analysis is local and static.
  */
@@ -18,6 +20,7 @@ const path = require('path');
 const { emptyModel, mergeInto } = require('../src/model');
 const { parseSql } = require('../src/parse-sql');
 const { parsePolicies } = require('../src/parse-policies');
+const { parsePgClass, looksLikePgClass } = require('../src/parse-pgclass');
 const { audit } = require('../src/rules');
 const { generateReport } = require('../src/report');
 const { generateFix } = require('../src/fix');
@@ -25,7 +28,7 @@ const { generateRetest } = require('../src/retest');
 
 function usage() {
   console.error('Usage: bremta-rls-audit <input> [more inputs...] [--out <dir>]');
-  console.error('Inputs: .sql migration file | directory of migrations | pg_policies export (.csv/.json)');
+  console.error('Inputs: .sql migration file | directory of migrations | pg_policies export (.csv/.json) | pg_class export (.csv/.json)');
 }
 
 function collectFiles(input) {
@@ -70,8 +73,13 @@ function main(argv) {
       const ext = path.extname(file).toLowerCase();
       let frag, kind;
       if (ext === '.sql') { frag = parseSql(text, label); kind = 'migration SQL'; }
-      else if (ext === '.csv') { frag = parsePolicies(text, label, 'csv'); kind = 'pg_policies CSV export'; }
-      else { frag = parsePolicies(text, label, 'json'); kind = 'pg_policies JSON export'; }
+      else if (ext === '.csv') {
+        if (looksLikePgClass(text, 'csv')) { frag = parsePgClass(text, label, 'csv'); kind = 'pg_class CSV export'; }
+        else { frag = parsePolicies(text, label, 'csv'); kind = 'pg_policies CSV export'; }
+      } else {
+        if (looksLikePgClass(text, 'json')) { frag = parsePgClass(text, label, 'json'); kind = 'pg_class JSON export'; }
+        else { frag = parsePolicies(text, label, 'json'); kind = 'pg_policies JSON export'; }
+      }
       mergeInto(model, frag);
       inputDesc.push({ label, kind });
     }

@@ -1,0 +1,5 @@
+schemaname,relname,relrowsecurity,relforcerowsecurity
+public,orders,f,f
+public,profiles,t,f
+public,audit_log,t,f
+public,legacy_import,f,f

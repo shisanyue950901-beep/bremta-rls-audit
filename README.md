@@ -42,9 +42,28 @@ where schemaname in ('public', 'storage')
 order by tablename, cmd, policyname;
 ```
 
-Multiple inputs merge in order, so migrations and a live export can
-be audited together (the export reflects the live database, which is
-the truth when the two disagree).
+- a `pg_class` state export (`.csv` or `.json`, detected by its
+  `relname` / `relrowsecurity` columns) — this is the input that
+  carries each table's live RLS-enabled state:
+
+```sql
+select n.nspname as schemaname, c.relname,
+       c.relrowsecurity, c.relforcerowsecurity
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p')
+  and n.nspname = 'public'
+order by c.relname;
+```
+
+Multiple inputs merge in order, so migrations and live exports can
+be audited together. When a `pg_class` export is among the inputs,
+its per-table RLS state is treated as the live truth and wins over
+whatever the migrations claim, in either input order — that is the
+reconciliation this tool is built for: migrations say what should be,
+`pg_class` says what is. A `pg_policies` export alone carries no
+RLS-enabled state, so pair it with a `pg_class` export if you want
+the table-coverage rules (no-RLS, no-policies) to speak.
 
 Exit code: `1` when any RED finding is present, `0` otherwise, `2`
 on usage/IO errors — so it can gate CI.
@@ -114,7 +133,9 @@ Static analysis sees the input, not your production database:
 - **Dashboard edits are invisible** unless you feed in a fresh
   `pg_policies` export. The live database is the truth; reconcile.
 - A `pg_policies` export alone carries no RLS-enabled state, so
-  table-coverage rules stay silent for export-only runs.
+  table-coverage rules stay silent for export-only runs; adding a
+  `pg_class` export (above) restores them, with the live state
+  winning over migration claims.
 - Grants are evaluated per input set, in order; `GRANT ... ON ALL
   TABLES IN SCHEMA` and column-level grants are not modeled.
 - The parser covers the DDL shapes migrations actually use

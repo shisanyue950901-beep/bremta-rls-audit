@@ -126,7 +126,9 @@ function audit(model) {
       add({
         level: 'red', rule: 'NO-RLS', fixRef: 'checklist §1',
         table: t.full, policy: null, cmd: null, source: t.source, line: t.line,
-        evidence: `create table ${t.full} (no ENABLE ROW LEVEL SECURITY found)`,
+        evidence: t.live
+          ? `pg_class export: relrowsecurity = false for ${t.full}`
+          : `create table ${t.full} (no ENABLE ROW LEVEL SECURITY found)`,
         title: `Table ${t.full} does not have Row Level Security enabled`,
         impact: 'With RLS off, the API roles reach the table under their grants alone — for a typical Supabase project that means the public anon key can read and write it.',
         fixData: { table: t.full },
@@ -135,7 +137,9 @@ function audit(model) {
       add({
         level: 'orange', rule: 'NO-POLICIES', fixRef: 'checklist §1',
         table: t.full, policy: null, cmd: null, source: t.source, line: t.line,
-        evidence: `RLS enabled on ${t.full}; no CREATE POLICY found`,
+        evidence: t.live
+          ? `pg_class export: RLS enabled on ${t.full}; no policies found in any provided input`
+          : `RLS enabled on ${t.full}; no CREATE POLICY found`,
         title: `Table ${t.full} has RLS enabled but no policies`,
         impact: 'All API access to this table is denied. Either the table is server-only by design (record that) or its policies were never written — a sign the schema was not reviewed end to end.',
         fixData: { table: t.full },

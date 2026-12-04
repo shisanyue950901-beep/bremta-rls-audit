@@ -17,6 +17,8 @@ const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const { emptyModel, mergeInto } = require(root + '/src/model');
 const { parseSql } = require(root + '/src/parse-sql');
+const { parsePolicies } = require(root + '/src/parse-policies');
+const { parsePgClass } = require(root + '/src/parse-pgclass');
 const { audit } = require(root + '/src/rules');
 
 const KIT = root + '/../agensi_paid_pack/vibe-security-auditors-kit/references';
@@ -77,6 +79,48 @@ for (const f of ['report.md', 'fix.sql', 'retest.md']) {
   const b = fs.readFileSync(tmp + '/run2/' + f);
   check('4 byte-identical ' + f, a.equals(b), a.length + ' bytes');
 }
+fs.rmSync(tmp, { recursive: true, force: true });
+
+/* ---- Gate 5: pg_class export as third input (v1.1) ---- */
+const FX = root + '/tests/fixtures';
+const policiesCsv = fs.readFileSync(FX + '/policies-live.csv', 'utf8');
+const pgclassCsv = fs.readFileSync(FX + '/pgclass-live.csv', 'utf8');
+function auditMerged(frags) {
+  const model = emptyModel();
+  for (const f of frags) mergeInto(model, f);
+  return audit(model);
+}
+const live = auditMerged([
+  parsePolicies(policiesCsv, 'policies-live.csv', 'csv'),
+  parsePgClass(pgclassCsv, 'pgclass-live.csv', 'csv'),
+]);
+check('5 rls=false with a policy still NO-RLS RED', red(live, 'NO-RLS', null, 'public.orders'));
+check('5 pg_class-only table, rls off, no policies NO-RLS RED', red(live, 'NO-RLS', null, 'public.legacy_import'));
+check('5 pg_class-only table, rls on, no policies NO-POLICIES ORANGE',
+  live.some((f) => f.level === 'orange' && f.rule === 'NO-POLICIES' && f.table === 'public.audit_log'));
+check('5 healthy table (rls on + scoped policy) has no table finding',
+  !live.some((f) => (f.rule === 'NO-RLS' || f.rule === 'NO-POLICIES') && f.table === 'public.profiles'));
+check('5 scoped policies from export not flagged',
+  !live.some((f) => f.policy === 'orders_owner' || f.policy === 'profiles_owner'));
+
+// Live state wins over migration SQL, in either merge order.
+const migSql = 'create table public.orders (id int, user_id uuid);\nalter table public.orders enable row level security;\n';
+for (const order of [0, 1]) {
+  const frags = [parseSql(migSql, 'mig.sql'), parsePgClass(pgclassCsv, 'pgclass-live.csv', 'csv')];
+  if (order) frags.reverse();
+  check('5 live pg_class overrides migration ENABLE (order ' + order + ')',
+    red(auditMerged(frags), 'NO-RLS', null, 'public.orders'));
+}
+
+// CLI smoke: content detection routes the CSV to the pg_class parser.
+fs.rmSync(tmp, { recursive: true, force: true });
+let cliExit = 0;
+try {
+  execFileSync(process.execPath, [bin, FX + '/policies-live.csv', FX + '/pgclass-live.csv', '--out', tmp + '/live'], { stdio: 'pipe' });
+} catch (e) { cliExit = e.status; }
+const liveReport = fs.readFileSync(tmp + '/live/report.md', 'utf8');
+check('5 CLI detects pg_class CSV (exit 1, NO-RLS in report)',
+  cliExit === 1 && liveReport.includes('NO-RLS') && liveReport.includes('relrowsecurity = false'));
 fs.rmSync(tmp, { recursive: true, force: true });
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll gates passed');
