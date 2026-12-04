@@ -59,6 +59,18 @@ on usage/IO errors — so it can gate CI.
 
 Outputs are deterministic: same input, byte-identical files.
 
+## Sample output
+
+A full run against a deliberately flawed practice schema (8 planted
+holes: a table with no RLS, an `OR (auth.uid() IS NULL)` bypass
+branch, `OR true` staff policies, anyone-can-read policies, a public
+storage bucket, and more) is checked in under
+[examples/sample-run/](examples/sample-run/):
+
+- [report.md](examples/sample-run/report.md) — 9 red, 3 orange findings, each with file/line and evidence.
+- [fix.sql](examples/sample-run/fix.sql) — the generated fix migration for that schema.
+- [retest.md](examples/sample-run/retest.md) — the two-user retest checklist generated from those findings.
+
 ## Rules
 
 **RED — wide open on its face**
