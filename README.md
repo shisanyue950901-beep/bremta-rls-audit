@@ -122,10 +122,10 @@ Static analysis sees the input, not your production database:
    pack keeps these patterns out of generated code in the first place.
 2. **This tool / the free browser self-check** — the same checks as a
    one-off scan, in your browser with nothing leaving your machine:
-   https://shisanyue950901-beep.github.io/security-checkup/selfcheck.html
+   https://shisanyue950901-beep.github.io/security-checkup/selfcheck.html?utm_source=github&utm_medium=readme&utm_campaign=rls_audit_tool
 3. **A human audit when money is on the line** — the USD 99 Quick
    Check: full-schema sweep, live-configuration verification, fixes
    that keep your business flow working, and one post-fix re-check:
-   https://shisanyue950901-beep.github.io/security-checkup/deal-ready/
+   https://shisanyue950901-beep.github.io/security-checkup/deal-ready/?utm_source=github&utm_medium=readme&utm_campaign=rls_audit_tool
 
 By Bremta — "All laid out."
